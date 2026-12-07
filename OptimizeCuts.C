@@ -201,7 +201,7 @@ void DrawCutLines(double mu, double sig, double nsigma = 3.0,
 // **** -------------------------------------------------------------------------- **** //
 // **** ----------------------------- Main function ------------------------------ **** //
 // **** -------------------------------------------------------------------------- **** //
-void OptimizeCuts( const char *configfilename="configCuts.cfg", const char *outfilename="output/OptimizedCuts2.root"){
+void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const char *outfilename="output/OptimizedCutsNewGeometry.root"){
   gErrorIgnoreLevel = kError; // Ignores all ROOT warnings
   //gStyle->SetOptStat(0); // No stats box on histograms
   gStyle->SetOptFit(1111);
@@ -321,8 +321,8 @@ void OptimizeCuts( const char *configfilename="configCuts.cfg", const char *outf
   //TH1D *hdxECAL = new TH1D("hdxECAL", "heep.dxECAL after global cut; heep.dxECAL (m);", bins, -range/2, range/2);
   //TH1D *hdyECAL = new TH1D("hdyECAL", "heep.dyECAL after global cut; heep.dyECAL (m);", bins, -range/2, range/2);
 
-  TH2D *hdxECAL_v_ecal_x = new TH2D("hdxECAL_v_ecal_x", "heep.dxECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dxECAL (m)", bins*2, -1.5, 1.5, 40, -0.15, 0.15);
-  TH2D *hdyECAL_v_ecal_x = new TH2D("hdyECAL_v_ecal_x", "heep.dyECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dyECAL (m)", bins*2, -1.5, 1.5, 40, -0.2, 0.2);
+  TH2D *hdxECAL_v_ecal_x = new TH2D("hdxECAL_v_ecal_x", "heep.dxECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dxECAL (m)", bins, -1.6, 1.5, 40, -0.15, 0.15);
+  TH2D *hdyECAL_v_ecal_x = new TH2D("hdyECAL_v_ecal_x", "heep.dyECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dyECAL (m)", bins, -1.6, 1.5, 40, -0.2, 0.2);
   TH1D *heresid_x = new TH1D("heresid_x", "Electron Arm Residual in X After Fit; heep.dxECAL (m);", bins, -range/2, range/2);
   TH1D *heresid_y = new TH1D("heresid_y", "Electron Arm Residual in Y After Fit; heep.dyECAL (m);", bins, -range/2, range/2);
 
@@ -517,7 +517,7 @@ void OptimizeCuts( const char *configfilename="configCuts.cfg", const char *outf
     double nsigma = 3.5;
     globalcut += TCut(Form("sqrt(pow((heep.dxECAL-(%g+%g*earm.ecal.x))/%g,2)+pow((heep.dyECAL-(%g+%g*earm.ecal.x+%g*pow(earm.ecal.x,2)+%g*pow(earm.ecal.x,3)))/%g,2))<=%g",
                   fpx->GetParameter(0), fpx->GetParameter(1), fy->GetParameter(2),
-                  fpy->GetParameter(0), fpy->GetParameter(1), fpy->GetParameter(2), fpy->GetParameter(3), fpy->GetParameter(2),
+                  fpy->GetParameter(0), fpy->GetParameter(1), fpy->GetParameter(2), fpy->GetParameter(3), fy->GetParameter(2),
                   nsigma));                     
     cout << "Adding cut: sqrt(pow((heep.dxECAL-("
      << fpx->GetParameter(0) << "+"
