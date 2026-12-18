@@ -47,6 +47,7 @@
 #include <cmath>
 #include <iostream>
 #include <fstream>
+#include <sstream>
 #include "TString.h"
 #include "TClonesArray.h"
 #include "TCanvas.h"
@@ -128,7 +129,7 @@ TF1* FitGausBkg(TH1D *h, double nsigRange = 5.0, int bkgOrder = 0,
 
 // Helper function: Fits a polynomial to the profile (mean of y in each x bin) of h2.
 // The profile is returned via pout for plotting. fitxlo/fitxhi restrict the fit range.
-TF1* FitCorrelation(TH2D *h2, int order, const char *tag,
+/*TF1* FitCorrelation(TH2D *h2, int order, const char *tag,
                     TProfile **pout = nullptr,
                     double fitxlo = 0, double fitxhi = 0) {
   if (fitxlo >= fitxhi) {
@@ -141,6 +142,54 @@ TF1* FitCorrelation(TH2D *h2, int order, const char *tag,
 
   TF1 *fp = new TF1(Form("fpoly_%s", tag), Form("pol%d", order), fitxlo, fitxhi);
   int status = prof->Fit(fp, "RQ0");
+  if (status != 0) cout << tag << ": polynomial fit failed (status " << status << ")" << endl;
+  return (status == 0) ? fp : nullptr;
+}*/
+
+
+// Fits a polynomial to the Gaussian-core mean of the y-projection in each x bin of h2.
+// The graph of means is returned via gout for plotting.
+TF1* FitCorrelation(TH2D *h2, int order, const char *tag,
+                    TGraphErrors **gout = nullptr,
+                    double fitxlo = 0, double fitxhi = 0,
+                    double minEntries = 100) {
+  if (fitxlo >= fitxhi) {
+    fitxlo = h2->GetXaxis()->GetXmin();
+    fitxhi = h2->GetXaxis()->GetXmax();
+  }
+
+  TGraphErrors *g = new TGraphErrors();
+  g->SetName(Form("g_%s", tag));
+
+  for (int ix = 1; ix <= h2->GetNbinsX(); ix++) {
+    double xc = h2->GetXaxis()->GetBinCenter(ix);
+    if (xc < fitxlo || xc > fitxhi) continue;
+
+    TH1D *py = h2->ProjectionY(Form("py_%s_%d", tag, ix), ix, ix);
+    if (py->GetEntries() >= minEntries) {
+      TF1 *fs = FitCoreGaus(py, Form("fs_%s_%d", tag, ix));
+      if (fs) {
+        double mu = fs->GetParameter(1), err = fs->GetParError(1);
+        // reject fits whose mean landed outside their own fit range or has no usable error
+        double flo, fhi; fs->GetRange(flo, fhi);
+        if (err > 0 && mu > flo && mu < fhi) {
+          int n = g->GetN();
+          g->SetPoint(n, xc, mu);
+          g->SetPointError(n, 0, err);
+        }
+        delete fs;
+      }
+    }
+    delete py;
+  }
+  if (gout) *gout = g;
+  if (g->GetN() < order + 2) {
+    cout << tag << ": only " << g->GetN() << " good slices, can't fit pol" << order << endl;
+    return nullptr;
+  }
+
+  TF1 *fp = new TF1(Form("fpoly_%s", tag), Form("pol%d", order), fitxlo, fitxhi);
+  int status = g->Fit(fp, "RQ0");
   if (status != 0) cout << tag << ": polynomial fit failed (status " << status << ")" << endl;
   return (status == 0) ? fp : nullptr;
 }
@@ -201,7 +250,7 @@ void DrawCutLines(double mu, double sig, double nsigma = 3.0,
 // **** -------------------------------------------------------------------------- **** //
 // **** ----------------------------- Main function ------------------------------ **** //
 // **** -------------------------------------------------------------------------- **** //
-void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const char *outfilename="output/OptimizedCutsNewGeometry.root"){
+void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const char *outfilename="output/OptimizedCuts_test.root"){
   gErrorIgnoreLevel = kError; // Ignores all ROOT warnings
   //gStyle->SetOptStat(0); // No stats box on histograms
   gStyle->SetOptFit(1111);
@@ -321,8 +370,8 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
   //TH1D *hdxECAL = new TH1D("hdxECAL", "heep.dxECAL after global cut; heep.dxECAL (m);", bins, -range/2, range/2);
   //TH1D *hdyECAL = new TH1D("hdyECAL", "heep.dyECAL after global cut; heep.dyECAL (m);", bins, -range/2, range/2);
 
-  TH2D *hdxECAL_v_ecal_x = new TH2D("hdxECAL_v_ecal_x", "heep.dxECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dxECAL (m)", bins, -1.6, 1.5, 40, -0.15, 0.15);
-  TH2D *hdyECAL_v_ecal_x = new TH2D("hdyECAL_v_ecal_x", "heep.dyECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dyECAL (m)", bins, -1.6, 1.5, 40, -0.2, 0.2);
+  TH2D *hdxECAL_v_ecal_x = new TH2D("hdxECAL_v_ecal_x", "heep.dxECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dxECAL (m)", 75, -1.6, 1.5, 50, -0.15, 0.15);
+  TH2D *hdyECAL_v_ecal_x = new TH2D("hdyECAL_v_ecal_x", "heep.dyECAL vs earm.ecal.x ; earm.ecal.x (m); heep.dyECAL (m)", 75, -1.6, 1.5, 67, -0.2, 0.2);
   TH1D *heresid_x = new TH1D("heresid_x", "Electron Arm Residual in X After Fit; heep.dxECAL (m);", bins, -range/2, range/2);
   TH1D *heresid_y = new TH1D("heresid_y", "Electron Arm Residual in Y After Fit; heep.dyECAL (m);", bins, -range/2, range/2);
 
@@ -369,6 +418,9 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
 
   TString outfilepdf = outfilename; // Make a pdf file to save these histograms to
   outfilepdf.ReplaceAll(".root",".pdf");
+  TString outfiletxt = outfilename; // Make a txt file to save these histograms to
+  outfiletxt.ReplaceAll(".root",".txt");
+  ofstream txtfile(outfiletxt.Data());
 
   TCanvas *c1 = new TCanvas("c1","",1600,1200);
 
@@ -386,7 +438,8 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
     cout << "dt_ADC: mu = " << mu << ", sigma = " << sig << endl;
 
     globalcut += TCut(Form("abs(heep.dt_ADC-%g)<%g", mu, nsigma * sig));
-    cout << "Adding cut: abs(heep.dt_ADC-" << mu << ")<" << nsigma * sig << endl;
+    cout << "Adding cut: abs(heep.dt_ADC-" << mu << ")<" << nsigma << "*"<< sig << endl;
+    txtfile << "abs(heep.dt_ADC-" << mu << ")<" << nsigma << "*"<< sig << endl;
 
     DrawCutLines(mu, sig, nsigma, showCutLines);
     f->Draw("same");
@@ -449,8 +502,14 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
                             HCal_Dist, fpresid_x->GetParameter(1), fabs(fpresid_x->GetParameter(2)),
                             nsigma));
     cout << "Adding cut: sqrt(pow((sbs.gemFPP.track.y+sbs.gemFPP.track.yp*" << HCal_Dist << "-sbs.hcal.y-" << fpresid_y->GetParameter(1) << ")/" << fabs(fpresid_y->GetParameter(2)) << ",2)+pow((sbs.gemFPP.track.x+sbs.gemFPP.track.xp*" << HCal_Dist << "-sbs.hcal.x-" << fpresid_x->GetParameter(1) << ")/" << fabs(fpresid_x->GetParameter(2)) << ",2))<=" << nsigma << endl;
+    txtfile << "sqrt(pow((sbs.gemFPP.track.y+sbs.gemFPP.track.yp*"
+        << HCal_Dist << "-sbs.hcal.y-" << fpresid_y->GetParameter(1)
+        << ")/" << fabs(fpresid_y->GetParameter(2))
+        << ",2)+pow((sbs.gemFPP.track.x+sbs.gemFPP.track.xp*"
+        << HCal_Dist << "-sbs.hcal.x-" << fpresid_x->GetParameter(1)
+        << ")/" << fabs(fpresid_x->GetParameter(2))
+        << ",2))<=" << nsigma << endl;
   }
-
 
 
   //*********************************************************//
@@ -483,7 +542,7 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
     }
   }
 
-  TProfile *gx = nullptr, *gy = nullptr;
+  TGraphErrors *gx = nullptr, *gy = nullptr;
   TF1 *fpx = FitCorrelation(hdxECAL_v_ecal_x, 1, "x", &gx);   // linear
   TF1 *fpy = FitCorrelation(hdyECAL_v_ecal_x, 3, "y", &gy);   // cubic
 
@@ -492,10 +551,13 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
   c3->Divide(2,2);
 
   c3->cd(1);    hdxECAL_v_ecal_x->Draw("colz");
-  TH1D *hresx = MakeResidual(hdxECAL_v_ecal_x, fpx, "hresx", 100, -0.3, 0.3);
-  TF1 *fx = FitGausBkg(hresx, 5.0, 0);
 
-  if (fpx) { cout << "x: polynomial fit succeeded" << endl; }
+  TH1D *hresx = nullptr; TF1 *fx = nullptr;
+  if (fpx) {
+    hresx = MakeResidual(hdxECAL_v_ecal_x, fpx, "hresx", 100, -0.3, 0.3);
+    fx = FitGausBkg(hresx, 5.0, 0);
+    cout << "x: polynomial fit succeeded" << endl;
+  }
   else cout << "x: polynomial fit failed" << endl;
 
   if (fpx) {
@@ -504,8 +566,15 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
   }
 
   c3->cd(3);    hdyECAL_v_ecal_x->Draw("colz");
-  TH1D *hresy = MakeResidual(hdyECAL_v_ecal_x, fpy, "hresy", 100, -0.3, 0.3);
-  TF1 *fy = FitGausBkg(hresy, 5.0, 0);
+  TH1D *hresy = nullptr; TF1 *fy = nullptr;
+  if (fpy) {
+    hresy = MakeResidual(hdyECAL_v_ecal_x, fpy, "hresy", 100, -0.3, 0.3);
+    fy = FitGausBkg(hresy, 5.0, 0);
+    cout << "y: polynomial fit succeeded" << endl;
+  }
+  else cout << "y: polynomial fit failed" << endl;
+
+
   if (fy) {
     hdyECAL_v_ecal_x->Draw("colz");  gy->SetMarkerStyle(20); gy->Draw("P same"); fpy->SetLineColor(kRed); fpy->Draw("same");
     c3->cd(4);   hresy->Draw();
@@ -528,6 +597,16 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
      << fpy->GetParameter(2) << "*pow(earm.ecal.x,2)+"
      << fpy->GetParameter(3) << "*pow(earm.ecal.x,3)))/"
      << fy->GetParameter(2) << ",2))<=" << nsigma << endl;
+     txtfile << "sqrt(pow((heep.dxECAL-("
+     << fpx->GetParameter(0) << "+"
+     << fpx->GetParameter(1) << "*earm.ecal.x))/"
+     << fx->GetParameter(2) << ",2)+pow((heep.dyECAL-("
+     << fpy->GetParameter(0) << "+"
+     << fpy->GetParameter(1) << "*earm.ecal.x+"
+     << fpy->GetParameter(2) << "*pow(earm.ecal.x,2)+"
+     << fpy->GetParameter(3) << "*pow(earm.ecal.x,3)))/"
+     << fy->GetParameter(2) << ",2))<=" << nsigma << endl;
+     
   }
 
 
@@ -570,7 +649,8 @@ void OptimizeCuts( const char *configfilename="configOptimizeCuts.cfg", const ch
     cout << "dpp: mu = " << mu << ", sigma = " << sig << endl;
 
     globalcut += TCut(Form("abs(heep.dpp-%g)<%g", mu, nsigma * sig));
-    cout << "Adding cut: abs(heep.dpp-" << mu << ")<" << nsigma * sig << endl;
+    cout << "Adding cut: abs(heep.dpp-" << mu << ")<" << nsigma << "*" << sig << endl;
+    txtfile << "abs(heep.dpp-" << mu << ")<" << nsigma << "*" << sig << endl;
     DrawCutLines(mu, sig, nsigma, showCutLines);
     fdpp->Draw("same");
   }
